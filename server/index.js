@@ -627,9 +627,9 @@ app.delete('/api/playlists/:id/tracks/:trackId', requireAuth, async (req, res, n
   }
 });
 
-// Serve built frontend in production
+// Serve built frontend in production (standalone Node / Docker only; Vercel serves CDN directly)
 const clientDist = path.join(__dirname, '..', 'client', 'dist');
-if (fs.existsSync(clientDist)) {
+if (!process.env.VERCEL && fs.existsSync(clientDist)) {
   app.use(express.static(clientDist));
   app.get('/{*splat}', (_req, res) => {
     res.sendFile(path.join(clientDist, 'index.html'));
@@ -641,9 +641,24 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: err.message || 'Đã có lỗi máy chủ xảy ra.' });
 });
 
+let readyPromise = null;
+export function ensureReady() {
+  if (!readyPromise) {
+    readyPromise = (async () => {
+      await initDb();
+      await seedDemoTracks();
+    })().catch((err) => {
+      readyPromise = null;
+      throw err;
+    });
+  }
+  return readyPromise;
+}
+
+export { app };
+
 async function start() {
-  await initDb();
-  await seedDemoTracks();
+  await ensureReady();
   app.listen(PORT, () => {
     console.log(
       `VibeMusic server đang chạy tại http://localhost:${PORT} [db=${getDbMode()}, storage=${getStorageMode()}]`
@@ -651,7 +666,14 @@ async function start() {
   });
 }
 
-start().catch((err) => {
-  console.error('[VibeMusic Boot Error]', err);
-  process.exit(1);
-});
+const isDirectRun =
+  !process.env.VERCEL &&
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+
+if (isDirectRun) {
+  start().catch((err) => {
+    console.error('[VibeMusic Boot Error]', err);
+    process.exit(1);
+  });
+}

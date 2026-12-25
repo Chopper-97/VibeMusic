@@ -317,7 +317,7 @@ export async function seedDemoTracks() {
     return;
   }
 
-  for (const track of DEMO_TRACKS) {
+  const seedOne = async (track) => {
     const audioFilename = `${track.slug}.wav`;
     const coverFilename = `${track.slug}.svg`;
 
@@ -325,20 +325,25 @@ export async function seedDemoTracks() {
       'SELECT id FROM tracks WHERE is_demo = 1 AND title = ?',
       [track.title]
     );
-    if (existingRow) continue;
+    if (existingRow) return;
 
     let audioUrl = `/uploads/audio/${audioFilename}`;
     let coverUrl = `/uploads/covers/${coverFilename}`;
 
+    const tasks = [];
     if (isCloudStorage() || !localFileExists('audio', audioFilename)) {
       const synth = makeTrackSynth({ chords: track.chords, bpm: track.bpm, style: track.style });
       const wavBuf = buildWavStereoBuffer(track.duration, synth);
-      audioUrl = await saveFile({
-        kind: 'audio',
-        filename: audioFilename,
-        buffer: wavBuf,
-        contentType: 'audio/wav',
-      });
+      tasks.push(
+        saveFile({
+          kind: 'audio',
+          filename: audioFilename,
+          buffer: wavBuf,
+          contentType: 'audio/wav',
+        }).then((url) => {
+          audioUrl = url;
+        })
+      );
     }
 
     if (isCloudStorage() || !localFileExists('covers', coverFilename)) {
@@ -351,13 +356,19 @@ export async function seedDemoTracks() {
         c3,
         ringColor,
       });
-      coverUrl = await saveFile({
-        kind: 'covers',
-        filename: coverFilename,
-        buffer: Buffer.from(svg, 'utf8'),
-        contentType: 'image/svg+xml',
-      });
+      tasks.push(
+        saveFile({
+          kind: 'covers',
+          filename: coverFilename,
+          buffer: Buffer.from(svg, 'utf8'),
+          contentType: 'image/svg+xml',
+        }).then((url) => {
+          coverUrl = url;
+        })
+      );
     }
+
+    if (tasks.length) await Promise.all(tasks);
 
     await execute(
       `INSERT INTO tracks (title, artist, mood, duration, audio_path, cover_path, lyrics, is_demo, is_public, play_count)
@@ -373,5 +384,10 @@ export async function seedDemoTracks() {
         Math.floor(Math.random() * 180) + 25,
       ]
     );
+  };
+
+  // Run in parallel batches of 5 so initial cloud seeding finishes quickly inside serverless limits
+  for (let i = 0; i < DEMO_TRACKS.length; i += 5) {
+    await Promise.all(DEMO_TRACKS.slice(i, i + 5).map(seedOne));
   }
 }

@@ -8,10 +8,6 @@ export const UPLOADS_DIR = path.join(__dirname, 'uploads');
 export const AUDIO_DIR = path.join(UPLOADS_DIR, 'audio');
 export const COVERS_DIR = path.join(UPLOADS_DIR, 'covers');
 
-for (const dir of [UPLOADS_DIR, AUDIO_DIR, COVERS_DIR]) {
-  fs.mkdirSync(dir, { recursive: true });
-}
-
 const S3_BUCKET = (process.env.S3_BUCKET || '').trim();
 const S3_ENDPOINT = (process.env.S3_ENDPOINT || '').trim();
 const S3_REGION = (process.env.S3_REGION || 'auto').trim();
@@ -23,6 +19,16 @@ const S3_FORCE_PATH_STYLE = process.env.S3_FORCE_PATH_STYLE === 'true';
 const useCloud = Boolean(
   S3_BUCKET && S3_ACCESS_KEY_ID && S3_SECRET_ACCESS_KEY && S3_PUBLIC_URL
 );
+
+if (!useCloud) {
+  for (const dir of [UPLOADS_DIR, AUDIO_DIR, COVERS_DIR]) {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+    } catch {
+      // ignore on read-only filesystems
+    }
+  }
+}
 
 let s3Client = null;
 if (useCloud) {

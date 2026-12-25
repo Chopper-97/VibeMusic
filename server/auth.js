@@ -9,11 +9,20 @@ function getSecret() {
   if (process.env.VIBEMUSIC_SECRET && process.env.VIBEMUSIC_SECRET.length >= 16) {
     return process.env.VIBEMUSIC_SECRET;
   }
-  if (fs.existsSync(SECRET_FILE)) {
-    return fs.readFileSync(SECRET_FILE, 'utf8').trim();
+  try {
+    if (fs.existsSync(SECRET_FILE)) {
+      return fs.readFileSync(SECRET_FILE, 'utf8').trim();
+    }
+  } catch {
+    // ignore read error on serverless FS
   }
   const secret = crypto.randomBytes(48).toString('hex');
-  fs.writeFileSync(SECRET_FILE, secret, { mode: 0o600 });
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(SECRET_FILE, secret, { mode: 0o600 });
+  } catch {
+    // ephemeral fallback when read-only FS and no VIBEMUSIC_SECRET provided
+  }
   return secret;
 }
 

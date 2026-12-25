@@ -1,4 +1,3 @@
-import { DatabaseSync } from 'node:sqlite';
 import pg from 'pg';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -6,10 +5,17 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const DATA_DIR = path.join(__dirname, 'data');
-fs.mkdirSync(DATA_DIR, { recursive: true });
 
 const DATABASE_URL = (process.env.DATABASE_URL || '').trim();
 const usePostgres = Boolean(DATABASE_URL);
+
+if (!usePostgres) {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  } catch {
+    // ignore on read-only filesystems
+  }
+}
 
 let sqliteDb = null;
 let pgPool = null;
@@ -109,6 +115,7 @@ export async function initDb() {
     return;
   }
 
+  const { DatabaseSync } = await import('node:sqlite');
   const dbPath = path.join(DATA_DIR, 'vibemusic.sqlite');
   sqliteDb = new DatabaseSync(dbPath);
   sqliteDb.exec('PRAGMA journal_mode = WAL;');
